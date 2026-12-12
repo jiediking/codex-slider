@@ -2,57 +2,61 @@
 
 [![CI](https://github.com/jiediking/codex-slider/actions/workflows/ci.yml/badge.svg)](https://github.com/jiediking/codex-slider/actions/workflows/ci.yml)
 
-Choose the **model and reasoning level for each stop** on Codex’s Default slider. Save 3–7 presets in the order you want.
+Customize Codex’s **Default** slider on macOS. Set a model and reasoning level for each of 3–7 stops. Drag once to switch both.
+
+[Install or update](#install-or-update) · [15-second demo (MP4)](docs/media/demo.mp4)
+
+![The five stops in order are GPT-6.2 Sol at High and Max, then GPT-6.3 Astra at Medium, High and Ultra.](docs/images/demo.gif)
 
 ## Install or update
 
-You’ll need an Apple silicon Mac with macOS 15 or later, a signed-in Codex desktop app, and [arm64 Node.js](https://nodejs.org/en/download) 22.x (22.22.3 or later), 24.x, or 26.x.
+**Requires** Apple silicon, macOS 15+, Codex desktop with ChatGPT sign-in, and [arm64 Node.js](https://nodejs.org/en/download) 22.x (22.22.3 or later), 24.x, or 26.x.
 
-Quit Slider if it’s open. Paste this line into Terminal and press Return:
+Quit **Codex Slider** if it’s open. Run this in Terminal.
 
 ```sh
 /bin/bash -o pipefail -c '/usr/bin/curl -fsSL https://raw.githubusercontent.com/jiediking/codex-slider/main/install.sh | /bin/bash'
 ```
 
-Then open **Codex Slider** from Applications. Updates keep your saved presets, and Codex can stay open during installation.
+Codex can stay open during installation. Updates keep your presets.
 
 [Download 0.6.9](https://github.com/jiediking/codex-slider/releases/tag/v0.6.9) · [DMG](https://github.com/jiediking/codex-slider/releases/download/v0.6.9/Codex-Slider-0.6.9-macOS-arm64.dmg) · [Checksums](https://github.com/jiediking/codex-slider/releases/download/v0.6.9/SHA256SUMS.txt)
 
-The app is locally signed and unnotarized. For a download you trust, see [Apple’s Open Anyway instructions](https://support.apple.com/en-us/102445).
+The app is locally signed and unnotarized. If macOS blocks a download you trust, see [Apple’s Open Anyway instructions](https://support.apple.com/en-us/102445).
 
-## Use
+## How to use
 
-1. **Set your presets.** Pick 3–7 distinct model and reasoning pairs and drag them into order.
-2. **Launch through Slider.** Click **Save & launch Codex** or **Launch Codex** and follow the prompts. If Codex is open, use the reopen button, quit Codex with ⌘Q when prompted, then continue in Slider.
-3. **Use the slider in Codex.** If a specific model is selected, switch to **Default** first. Open **Default model** in the composer and drag to a saved model and reasoning pair.
+1. **Set your stops.** Open **Codex Slider** from Applications. Choose distinct presets and drag to reorder them. You can use the same model at different reasoning levels.
+2. **Launch from Slider.** Click **Save & launch Codex** or **Launch Codex**. If Codex is open, use the reopen button. When prompted, save your work, quit Codex with ⌘Q, then continue in Slider.
+3. **Drag to switch.** In Codex, switch to **Default** if needed. Open **Default model** in the message box and drag the slider.
 
-**Codex Slider quits automatically only after it verifies that the Default slider matches your saved presets. Codex stays open.**
-
-**Still waiting for verification?** Leave Codex Slider open. In Codex, choose **Default** if a specific model is selected. If verification is still pending, open **Default model** so Slider can check the visible stops.
-
-![15-second walkthrough showing how four saved model and reasoning pairs map to the four Codex Default slider stops](docs/images/demo.gif)
-
-*From left to right, the demo uses GPT-6.1 Terra (Max), GPT-6.2 Sol (High), GPT-6.2 Sol (Max), and GPT-6.2 Astra (Extra High).* [MP4 version](docs/media/demo.mp4)
+**Slider quits automatically once it verifies your presets in Codex. Codex stays open.**
 
 <details>
 <summary>View the preset editor</summary>
 
-<img src="docs/images/preset-editor.png" width="460" alt="Codex Slider 0.6.7 editor showing four presets with GPT-6.2 Astra Extra High selected">
+<img src="docs/images/preset-editor.png" width="460" alt="Five saved presets in Codex Slider. The fourth stop selects GPT-6.3 Astra at High reasoning.">
 
 </details>
 
-**Codex updated?** Launch Codex through Slider again. Slider checks whether it can still apply and verify your presets. Keep using the same Slider version when the check passes.
+## FAQ
 
-**New model available?** Reopen Slider to refresh the models available to your Codex account, then choose which presets to update.
+**Still waiting for verification?** Leave Slider open. In Codex, choose **Default** and open **Default model** so Slider can check the visible stops.
 
-**Back to the standard slider.** Quit Codex, then reopen it from its own app icon.
+**Codex updated?** Launch it through Slider again. If verification passes, you can keep using this version of Slider.
 
-**Local debugging.** Custom mode opens a debugging connection that other local apps can access until Codex quits, even after Slider closes. Use custom mode on a trusted Mac.
+**Missing a new model?** Reopen Slider to refresh your account’s model list, then edit a preset.
+
+**Want the original slider back?** Quit Codex and reopen it from its own icon.
+
+## Local debugging
+
+On first use, choose **Enable & launch** only on a trusted Mac. Slider uses a local debugging connection that lets other apps inspect or change Codex. **The connection stays open until you quit Codex**, even after Slider exits.
 
 <details>
 <summary>Development and releases</summary>
 
-From the repo root, use a supported Node.js version, Python 3 and Bash for checks. The macOS build also needs the Xcode command line tools.
+Checks require Node.js, Python 3 and Bash. Building the app also requires Xcode Command Line Tools.
 
 ```sh
 npm run check
@@ -60,10 +64,10 @@ npm test
 python3 scripts/build_macos.py --arch arm64
 ```
 
-The local App and DMG go to `dist-app/`. CI checks the source and package. Verify live behavior on a Mac.
+Build output goes to `dist-app/`.
 
-On `main`, use the [manual release workflow](https://github.com/jiediking/codex-slider/actions/workflows/release.yml) to **prepare** from a successful macOS build. Follow the candidate’s `TESTING.md`. After real Mac testing and approval, **publish** with the candidate run ID and tested DMG SHA256. The workflow verifies the downloads and updates the stable installer and README links.
+Use the [manual release workflow](https://github.com/jiediking/codex-slider/actions/workflows/release.yml) to **prepare** a candidate from a successful `main` build. Follow `TESTING.md` on a Mac. After approval, **publish** with the candidate run ID and tested DMG SHA256. The workflow verifies downloads and updates the installer and README.
 
 </details>
 
-An unofficial companion for Codex. Presets use the models available to your account. [MIT License](LICENSE).
+An unofficial companion for Codex. [MIT License](LICENSE).
