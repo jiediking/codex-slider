@@ -8,7 +8,7 @@ import {NativeBridge, evaluatePresets, evaluateConsumer} from '../src/native.mjs
 import {validateConsumerObservation} from '../src/consumer.mjs';
 import {Controller} from '../src/controller.mjs';
 import {verifyOfficialInstallation} from '../src/automatic.mjs';
-import {SliderError} from '../src/core.mjs';
+import {SliderError, Store, normalizeCatalog} from '../src/core.mjs';
 
 const oldPresets = ['low', 'high', 'xhigh'].map(reasoning_effort => ({model: 'previous-model', reasoning_effort}));
 const presets = [
@@ -145,7 +145,7 @@ function renderer(id, {picker = true, marker = picker, incompatible = false, del
   const root = {tag: 3, memoizedProps: {}};
   root.stateNode = {current: root};
   const context = {return: root, memoizedProps: {open: false, selectionMode: 'default', onSelectModel() {},
-    models: ['previous-model', 'gpt-6.2-sol', 'gpt-6.2-astra'].map(model => ({model, supportedReasoningEfforts: ['low', 'high', 'xhigh', 'max'].map(reasoningEffort => ({reasoningEffort}))}))}};
+    models: ['previous-model', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.3-astra'].map(model => ({model, supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'].map(reasoningEffort => ({reasoningEffort}))}))}};
   const owner = {return: context, memoizedProps: picker ? {open: false, isExplicitModelSelection: false, onSelectPower() {}} : {}};
   const control = {return: owner, stateNode: trigger, memoizedProps: {}};
   root.child = context; context.child = owner; owner.child = control;
@@ -186,6 +186,68 @@ function transport(t, initial) {
   };
   return {replace: next => {pages = next;}};
 }
+
+test('reopening saves immediately, rechecks before launch and verifies Astra without rescanning for display', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'slider-reopen-'));
+  t.after(() => fs.rmSync(directory, {recursive:true, force:true}));
+  transport(t, [renderer('main')]);
+  const model = 'gpt-6.3-astra';
+  const levels = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+  const catalog = normalizeCatalog({data: [{model, supportedReasoningEfforts:
+    [...levels, 'persistent'].map(reasoningEffort => ({reasoningEffort}))}]});
+  assert.deepEqual(catalog.models[0].efforts.map(e => e.id), levels);
+  const draft = ['medium', 'high', 'ultra'].map(reasoning_effort => ({model, reasoning_effort}));
+  let running = true, inspections = 0, reads = 0, launches = 0, now = 0;
+  const bridge = new NativeBridge({directory, adapters: {
+    inspectApp: async () => fixtureApp,
+    verifyOfficialInstallation: async app => {inspections++; return {...app, identityVerified:true};},
+    processIDs: async () => running ? [444] : [], installationStamp: async () => 'same-installation',
+    freePort: async () => 12345, now: () => now,
+    launchApplication: async () => {launches++; running = true; return 444;},
+  }});
+  const controller = new Controller(new Store(directory), bridge, {loadModels: async () => {reads++; return catalog;}});
+  const start = await controller.refresh();
+  const prompt = await controller.launch({presets:draft, revision:start.revision, allowLocalDebug:true});
+  assert.equal(prompt.result.status, 'needs-quit');
+  assert.deepEqual(new Store(directory).presets, draft);
+  assert.deepEqual({inspections, reads, launches}, {inspections:1, reads:1, launches:0});
+  running = false;
+  const opened = await controller.launch({presets:draft, revision:prompt.state.revision});
+  assert.equal(opened.state.app.configurationApplied, true);
+  assert.equal(opened.state.app.consumerVerified, false);
+  assert.equal((await controller.verifySlider()).result.verificationReason, 'waiting-for-stable-render');
+  now = 999;
+  assert.equal((await controller.verifySlider()).state.app.consumerVerified, false);
+  now = 1000;
+  const verified = await controller.verifySlider();
+  assert.equal(verified.state.app.consumerVerified, true);
+  assert.equal(verified.result.consumerEvidence.source, 'committed-slider-picker');
+  assert.deepEqual({inspections, reads, launches}, {inspections:3, reads:2, launches:1});
+});
+
+test('an installation change during the final observation prevents automatic success', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'slider-update-'));
+  t.after(() => fs.rmSync(directory, {recursive:true, force:true}));
+  transport(t, [renderer('main')]);
+  let stamp = 'before', now = 0, running = false;
+  const bridge = new NativeBridge({directory, adapters:{
+    inspectApp: async () => fixtureApp, verifyOfficialInstallation: async app => ({...app, identityVerified:true}),
+    processIDs: async () => running ? [444] : [], installationStamp: async () => stamp,
+    freePort: async () => 12345, now: () => now,
+    launchApplication: async () => {running = true; return 444;},
+    evaluateConsumer: async (port, id) => {
+      const result = await evaluateConsumer(port, id);
+      if (now >= 1000) stamp = 'after';
+      return result;
+    },
+  }});
+  await bridge.launch({app:fixtureApp, presets, directory, consent:true});
+  assert.equal((await bridge.verifySession()).verificationReason, 'waiting-for-stable-render');
+  now = 1000;
+  assert.equal((await bridge.verifySession()).verificationReason, 'session-changed');
+  assert.equal(bridge.session, null);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(directory,'adapter-check.json'))).status, 'configuration-applied');
+});
 
 test('apply 6.2 presets to the real picker, ignoring an earlier background configuration client', async t => {
   const background = renderer('background', {picker: false});

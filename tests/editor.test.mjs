@@ -72,6 +72,7 @@ async function editor({desktop = false, respond} = {}) {
     assert(next, 'An editor timer should be scheduled');
     timers.delete(next[0]);
     await next[1].fn();
+    return next[1].delay;
   };
   return {root, requests, change, selectedEffort, launch, tick, hostMessages,
     requestClose: () => context.window.codexSliderDesktop.requestClose()};
@@ -116,6 +117,73 @@ const verified = {status:'consumer-verified', applied:true, consumerVerified:tru
 const launchState = (base, id, result) => ({...base,
   app:{...base.app, running:true, consumerVerified:result.consumerVerified === true},
   lastLaunch:result, launchAttempt:{id, status:'finished'}});
+
+test('a transient startup connection failure retries promptly and clears only its warning', async () => {
+  let first = true;
+  const ui = await editor({respond:async (_route, _body, server) => {
+    if (first) {first = false; throw new Error('Connection delayed');}
+    return server;
+  }});
+  assert(ui.root.innerHTML.includes('The local tool is no longer available'));
+  assert(await ui.tick() <= 1500);
+  assert(ui.root.innerHTML.includes('Launch Codex'));
+  assert(!ui.root.innerHTML.includes('The local tool is no longer available'));
+});
+
+test('the editor shows the initial models promptly and uses one request per observation', async () => {
+  let id, loading = true, checks = 0;
+  const ui = await editor({desktop:true, respond:async (route, body, server) => {
+    if (route === '/api/state') return loading ? {...server, account:'loading', busy:true, catalog:null} : server;
+    if (route === '/api/launch') {
+      id = body.launchId;
+      return {state:launchState(server,id,pending), result:pending};
+    }
+    if (route === '/api/close') return {closed:true};
+    assert.equal(route, '/api/verification/check');
+    const result = ++checks === 1 ? {...pending, verificationReason:'waiting-for-stable-render'} : verified;
+    return {state:launchState(server,id,result), result};
+  }});
+  loading = false;
+  assert(await ui.tick() <= 300);
+  await ui.launch();
+  assert.equal(await ui.tick(), 0);
+  assert.deepEqual(ui.hostMessages, ['ready']);
+  const delay = await ui.tick();
+  assert(delay >= 1000 && delay < 1200);
+  assert(ui.root.innerHTML.includes('Your slider is ready'));
+  assert(await ui.tick() <= 300);
+  assert.deepEqual(ui.hostMessages, ['ready','closed']);
+  assert.deepEqual(ui.requests.slice(2).map(r => r.route),
+    ['/api/launch','/api/verification/check','/api/verification/check','/api/close']);
+});
+
+test('closing during verification waits for the response and sends a single close', async () => {
+  let id, finish, snapshot;
+  const ui = await editor({desktop:true, respond:async (route, body, server) => {
+    if (route === '/api/state') return snapshot ?? server;
+    if (route === '/api/launch') {
+      id = body.launchId;
+      snapshot = launchState(server,id,pending);
+      return {state:snapshot, result:pending};
+    }
+    if (route === '/api/verification/check') return new Promise(resolve => {
+      finish = () => resolve({state:launchState(server,id,verified), result:verified});
+    });
+    assert.equal(route, '/api/close');
+    return {closed:true};
+  }});
+  await ui.launch();
+  const checking = ui.tick();
+  await setImmediate();
+  ui.requestClose();
+  ui.requestClose();
+  assert.equal(ui.requests.filter(r => r.route === '/api/close').length, 0);
+  finish();
+  await checking;
+  await setImmediate();
+  assert.equal(ui.requests.filter(r => r.route === '/api/close').length, 1);
+  assert.deepEqual(ui.hostMessages, ['ready','closed']);
+});
 
 test('a timed-out launch resumes verification without sending another launch and closes after success', async () => {
   let snapshot, id;

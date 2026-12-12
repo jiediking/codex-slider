@@ -114,13 +114,15 @@ export async function createServer(controller, {port = 0, onClose = () => {}, op
     if (!controller.busy && Date.now() - lastActivity > idleTimeout) close();
   }, Math.min(idleTimeout, 30000));
   timer?.unref();
-  let closed = false;
-  async function close() {
-    if (closed) return;
-    closed = true;
-    clearInterval(timer);
-    await new Promise(resolve => {server.close(resolve); server.closeIdleConnections();});
-    await onClose();
+  let closing;
+  function close() {
+    return closing ??= new Promise(resolve => {
+      clearInterval(timer);
+      // Let replies drain, but don't let a partial request keep Slider alive.
+      const force = setTimeout(() => server.closeAllConnections(), 750);
+      server.close(() => {clearTimeout(force); resolve();});
+      server.closeIdleConnections();
+    }).then(() => onClose());
   }
   // This value is handed to the native parent/authorized CLI over private IPC.
   return {origin, token, instanceID, close, server};

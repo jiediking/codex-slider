@@ -291,18 +291,29 @@ export class NativeBridge {
     await this.adapters.openApplication(checked);
   }
 
+  async sessionMatches(s) {
+    if (this.session !== s || typeof s.rendererId !== 'string' || !s.rendererId) return false;
+    if (s.stamp) {
+      if (await this.adapters.installationStamp(s.app) !== s.stamp) return false;
+    } else {
+      const checked = await this.inspect();
+      if (!checked.compatible || ['appPath','version','build','rendererSha256'].some(key => checked[key] !== s.app[key])) return false;
+    }
+    const pids = await this.running(s.app);
+    return pids.length === 1 && pids[0] === s.pid;
+  }
+
   async verifySession() {
     const s=this.session;
     if(this.disableLaunch||!s)return {status:'verification-pending',applied:false,consumerVerified:false,verificationReason:'no-owned-session'};
     // The port is kept only in memory from this bridge's own consented launch.
     // Rechecking never attaches to an arbitrary existing Codex or a disk record.
-    const checked=s.stamp?s.app:await this.inspect(),pids=await this.running(checked);
-    const identity=a=>JSON.stringify([a.appPath,a.version,a.build,a.rendererSha256]);
-    if(typeof s.rendererId!=='string'||!s.rendererId||identity(checked)!==identity(s.app)||(s.stamp&&await this.adapters.installationStamp(s.app)!==s.stamp)||pids.length!==1||pids[0]!==s.pid){
-      this.session=null;
+    const changed = () => {
+      if (this.session === s) this.session=null;
       return {...s.result,status:'verification-pending',applied:false,consumerVerified:false,uiVerified:false,
         consumerEvidence:undefined,verificationReason:'session-changed'};
-    }
+    };
+    if (!await this.sessionMatches(s)) return changed();
     if(s.result.status==='consumer-verified')return s.result;
     let value;
     try {value=await this.adapters.evaluateConsumer(s.port,s.rendererId);}
@@ -317,6 +328,8 @@ export class NativeBridge {
     else s.stable.count++;
     const settled=s.stable?.count>=2&&now-s.stable.since>=1000;
     if(settled){
+      // A renderer response can arrive after Codex has quit or updated.
+      if (!await this.sessionMatches(s)) return changed();
       s.result={...s.result,status:'consumer-verified',applied:true,
         consumerVerified:true,uiVerified:true,inferenceVerified:false,
         verificationReason:'rendered-slider-matched',consumerEvidence:observation.evidence};
@@ -369,14 +382,15 @@ export class NativeBridge {
         if (result?.installed && result.readBackVerified === true && result.rendererId && JSON.stringify(result.presets) === JSON.stringify(presets)) {
           // The renderer action reads its own replacement getter. This confirms
           // configuration delivery, never that the actual slider consumed it.
-          atomicJSON(file, {...record,status:'verification-pending',configurationInjected: true,
-            readBackVerified:true,presets,configurationAppliedAt: new Date().toISOString()});
+          const appliedRecord = {...record, configurationInjected:true, readBackVerified:true,
+            configurationAppliedAt:new Date().toISOString()};
+          atomicJSON(file, {...appliedRecord, status:'verification-pending', presets});
           saveAutomaticProof(checked,this.directory,'configuration-applied');
           const pendingResult={status:'verification-pending',applied:false,configurationApplied:true,
             readBackVerified:true,consumerVerified:false,uiVerified:false,inferenceVerified:false,
             verificationReason:'open-model-menu',presets};
           this.session={app:checked,pid,port,rendererId:result.rendererId,stamp,presets:JSON.parse(JSON.stringify(presets)),file,
-            record:{...record,configurationInjected:true,readBackVerified:true},result:pendingResult,stable:null};
+            record:appliedRecord,result:pendingResult,stable:null};
           return pendingResult;
         }
         await this.adapters.sleep(500);

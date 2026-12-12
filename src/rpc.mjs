@@ -18,8 +18,10 @@ export class StdioClient {
     this.child = spawnProcess(command, args, {stdio: ['pipe', 'pipe', 'ignore']});
     activeClients.add(this);
     this.child.once('exit', () => activeClients.delete(this));
-    this.child.once('error', () => activeClients.delete(this));
-    this.child.on('error', () => this.fail('Codex model discovery could not start.'));
+    this.child.on('error', () => {
+      if (!this.child.pid) activeClients.delete(this);
+      this.fail('Codex model discovery could not start.');
+    });
     this.child.on('exit', () => this.fail('Codex model discovery closed unexpectedly.'));
     this.child.stdin.on('error', () => this.fail('The Codex model connection was interrupted.'));
     this.child.stdout.setEncoding('utf8');
@@ -89,7 +91,6 @@ export class StdioClient {
   }
 
   async closeChild() {
-    activeClients.delete(this);
     this.fail('Model discovery has ended.');
     this.child.stdin.end();
     if (!this.child.pid || this.child.exitCode !== null || this.child.signalCode !== null) return;

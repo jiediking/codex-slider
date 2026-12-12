@@ -1,6 +1,6 @@
 import {SliderError, validatePresets, presetErrors, VERSION} from './core.mjs';
 import {discoverModels} from './rpc.mjs';
-import {requireOfficialInstallation} from './automatic.mjs';
+import {applyAutomaticProof, requireOfficialInstallation} from './automatic.mjs';
 
 export class Controller {
   constructor(store, bridge, {loadModels = discoverModels, fixtureCatalog = null, testMode = false} = {}) {
@@ -72,7 +72,7 @@ export class Controller {
     if(result?.status==='verification-pending')await this.task(async()=>{
       this.phase='Checking the rendered slider';
       result=await this.bridge.verifySession();this.lastLaunch=result;
-      if(result.status==='consumer-verified')this.app=await this.bridge.inspect();
+      if(result.status==='consumer-verified')this.app=applyAutomaticProof(this.app,this.store.directory);
     });
     return {result,state:this.snapshot()};
   }
@@ -133,7 +133,11 @@ export class Controller {
         result = await this.bridge.launch({app: this.app, directory: this.store.directory, standard: true,
           onPhase: phase => { this.phase = phase; }});
       } else {
-        try { await this.readEnvironment(true); }
+        // Saving before the quit prompt uses the editor's validated catalog.
+        // Always refresh the installation and account before a real launch.
+        const needsQuit = this.running && this.account === 'ready' && this.app.compatible &&
+          this.app.identityVerified === true && (await this.bridge.running(this.app)).length > 0;
+        try { if (!needsQuit) await this.readEnvironment(true); }
         catch (error) {
           this.account = error.code === 'SIGN_IN_REQUIRED' ? 'signed-out' : 'error';
           this.error = error instanceof SliderError ? error.message : 'Your models could not be checked. Try again.';
@@ -145,9 +149,10 @@ export class Controller {
         if (!consent) throw new SliderError('CONSENT_REQUIRED', 'Enable the local debugging connection to apply your custom slider.', 409);
         this.store.save(cleaned, this.store.revision, consent);
         try {
-          result = await this.bridge.launch({app: this.app, presets: cleaned, directory: this.store.directory,
+          result = needsQuit ? {status:'needs-quit', applied:false} :
+            await this.bridge.launch({app: this.app, presets: cleaned, directory: this.store.directory,
             consent, onPhase: phase => { this.phase = phase; }});
-          if (result.status === 'verification-pending') this.app = await this.bridge.inspect();
+          if (result.status === 'verification-pending') this.app = applyAutomaticProof(this.app,this.store.directory);
         } catch (error) {
           if (error.code === 'ADAPTER_INCOMPATIBLE') this.app = await this.bridge.inspect();
           throw error;
