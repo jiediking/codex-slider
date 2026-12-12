@@ -15,7 +15,7 @@
     root.innerHTML='<div class="cs-stage"><div class="cs-window"><div class="cs-centered"><h2>Open Codex Slider to continue</h2><p>This editor needs a private session from the application. Reopen Slider to use your saved presets.</p></div></div></div>';
     return;
   }
-  const state = {server: null, draft: [], selected: 0, stage: 'editor', error: '', pending: false,
+  const state = {server: null, draft: [], selected: 0, stage: 'editor', error: '', pending: false, offline:false,
     initialized: false, lastResult: null, allowLocalDebug: false, checkingCompatibility:false, compatibilityNotice:''};
   const effortNames = {low: 'Light', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max', ultra: 'Ultra'};
   let pointerDrag = null;
@@ -24,6 +24,7 @@
   let lastSnapshot = '';
   let closed = false;
   let verifying = false;
+  let closeAfterVerification = false;
   let closing = false;
   let autoCloseTimer = null;
   let pollTimer = null;
@@ -53,7 +54,7 @@
   }
 
   function canAutomaticallyClose() {
-    return desktop&&!closed&&!closing&&!state.pending&&!state.server?.busy&&!state.error&&
+    return desktop&&!closed&&!closing&&!state.pending&&!state.server?.busy&&!state.error&&!state.offline&&
       state.stage==='done'&&sliderVerified()&&state.initialized&&!isDirty();
   }
 
@@ -64,7 +65,7 @@
     autoCloseTimer=setTimeout(async()=>{
       autoCloseTimer=null;
       if(canAutomaticallyClose()&&state.lastResult===result)await closeTool(false);
-    },1000);
+    },250);
   }
 
   function errors() {
@@ -96,6 +97,8 @@
   }
 
   function receive(server, replaceDraft = false) {
+    const wasOffline = state.offline, previousSnapshot = lastSnapshot;
+    state.offline = false;
     state.server = server;
     lastSnapshot = JSON.stringify(server);
     if (!state.initialized && server.catalog || replaceDraft) {
@@ -103,6 +106,7 @@
       state.initialized = true;
     }
     state.selected = Math.min(Math.max(0, state.selected), Math.max(0, state.draft.length - 1));
+    return wasOffline || lastSnapshot !== previousSnapshot;
   }
 
   function primary(action, label, disabled = false) {
@@ -224,7 +228,8 @@
     const version = state.server?.version ? `<span class="cs-version">v${escape(state.server.version)}</span>` : '';
     const busy = state.pending || state.server?.busy || recoveringLaunch !== null;
     if (!busy) waitToClose = false;
-    const alert = state.error || (waitToClose ? 'Please wait for the current operation to finish before closing.' : '');
+    const alert = state.offline ? 'The local tool is no longer available. Reopen Codex Slider to try again. Your current edits are still shown here.' :
+      state.error || (waitToClose ? 'Please wait for the current operation to finish before closing.' : '');
     root.innerHTML = `<div class="cs-stage"><div class="cs-window"><header class="cs-chrome"><div class="cs-brand"><span class="cs-brand-mark" aria-hidden="true">☷</span>Codex Slider ${version}</div><div class="cs-local"><span class="${state.server?.testMode ? 'cs-test' : ''}">${escape(label)}</span><button type="button" class="cs-icon-button cs-close" data-action="close" aria-label="Close tool"${busy ? ' disabled' : ''}>×</button></div></header>${alert ? `<div class="cs-content"><div class="cs-alert" role="alert">${escape(alert)}</div></div>` : ''}${content()}</div></div>`;
     scheduleAutomaticClose();
   }
@@ -270,11 +275,20 @@
     try {
       const value=await api('/api/verification/check',{});
       if(closed||verifyingId!==launchId||!currentLaunch(value.state))return;
-      receive(value.state);state.lastResult=value.result;
-      if(sliderVerified())state.error='';
-      render();
+      const changed = receive(value.state);
+      state.lastResult=value.result;
+      const verified = sliderVerified();
+      if(verified)state.error='';
+      if(changed || verified)render();
+      return true;
     } catch { /* A delayed observation stays unconfirmed; polling can retry. */ }
-    finally {verifying=false;}
+    finally {
+      verifying=false;
+      if (closeAfterVerification) {
+        closeAfterVerification=false;
+        requestClose();
+      }
+    }
   }
 
   function finishLaunch(server, result, standard) {
@@ -310,6 +324,7 @@
     state.error = '';
     state.stage = 'opening';
     render();
+    requestPoll(250);
     try {
       const value = await api('/api/launch', {presets: state.draft, revision: state.server.revision,
         allowLocalDebug: state.allowLocalDebug, standard, launchId});
@@ -349,6 +364,7 @@
 
   function requestClose() {
     if (closed) {notifyHost('closed'); return;}
+    if (verifying) {closeAfterVerification = true; return;}
     if (state.pending || state.server?.busy || recoveringLaunch !== null) {
       waitToClose = true;
       render(); return;
@@ -507,26 +523,38 @@
     pollTimer=setTimeout(poll,delay);
   }
 
+  function pollDelay() {
+    if (pollRequested) return 0;
+    if (state.offline) return 1500;
+    if (state.server?.account === 'loading') return 250;
+    if (state.stage === 'done' && state.lastResult?.status === 'verification-pending') {
+      return state.lastResult.verificationReason === 'waiting-for-stable-render' ? 1000 : 1500;
+    }
+    return state.server?.busy || state.pending || recoveringLaunch !== null ? 1500 : 15000;
+  }
+
   async function poll() {
     if (closed) return;
     if(polling){pollRequested=true;return;}
     pollTimer=null;polling=true;
     const recovery = recoveringLaunch;
     try {
+      // Verification already returns a full state. Fall back to GET on failure.
+      if (state.stage === 'done' && await verifySlider()) return;
+      const previous = state.lastResult;
       const server = await api('/api/state');
-      if (closed) return;
-      const changed = lastSnapshot !== JSON.stringify(server);
-      receive(server);
+      if (closed || previous !== state.lastResult) return;
+      const changed = receive(server);
       const recovered = recovery === recoveringLaunch && recoverLaunch(server);
-      if(state.stage==='done'&&state.lastResult?.status==='verification-pending')await verifySlider();
       if (changed || recovered) render();
+      if (recovered) await verifySlider();
     } catch {
       if (closed) return;
-      state.error = 'The local tool is no longer available. Reopen Codex Slider to try again. Your current edits are still shown here.';
+      state.offline = true;
       render();
     } finally {
       polling=false;
-      const delay=pollRequested?0:state.server?.busy||state.pending||recoveringLaunch!==null||!state.initialized||state.lastResult?.status==='verification-pending'?1500:15000;
+      const delay=pollDelay();
       pollRequested=false;requestPoll(delay);
     }
   }
