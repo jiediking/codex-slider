@@ -20,7 +20,7 @@ Quit **Codex Slider** if it’s open. Run this in Terminal.
 
 Codex can stay open during installation. Updates keep your presets.
 
-[Download 0.6.9](https://github.com/jiediking/codex-slider/releases/tag/v0.6.9) · [DMG](https://github.com/jiediking/codex-slider/releases/download/v0.6.9/Codex-Slider-0.6.9-macOS-arm64.dmg) · [Checksums](https://github.com/jiediking/codex-slider/releases/download/v0.6.9/SHA256SUMS.txt)
+[Download 0.6.10](https://github.com/jiediking/codex-slider/releases/tag/v0.6.10) · [DMG](https://github.com/jiediking/codex-slider/releases/download/v0.6.10/Codex-Slider-0.6.10-macOS-arm64.dmg) · [Checksums](https://github.com/jiediking/codex-slider/releases/download/v0.6.10/SHA256SUMS.txt)
 
 The app is locally signed and unnotarized. If macOS blocks a download you trust, see [Apple’s Open Anyway instructions](https://support.apple.com/en-us/102445).
 

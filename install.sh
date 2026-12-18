@@ -2,10 +2,10 @@
 # Downloads as the user; only the bundle transaction may request administrator authorization.
 # Checks the installed Node runtime without opening the downloaded App or Codex.
 set -euo pipefail
-PACKAGE_URL='https://github.com/jiediking/codex-slider/releases/download/v0.6.9/Codex-Slider-0.6.9-macOS-arm64.dmg'
-PACKAGE_SHA256='2afaf378fe1491e04209ca958b6c54f71245b6a05a60ee94172ebefda36c08f0'
+PACKAGE_URL='https://github.com/jiediking/codex-slider/releases/download/v0.6.10/Codex-Slider-0.6.10-macOS-arm64.dmg'
+PACKAGE_SHA256='b34ec97cdb065d95de7e8c2f4dfebb5d6f8fa8a0be2a03555e93cbb9bf784698'
 APP_FILENAME='Codex Slider.app'
-APP_VERSION='0.6.9'
+APP_VERSION='0.6.10'
 SYSTEM_APP_PATH='/Applications/Codex Slider.app'
 APP_PATH="${CODEX_SLIDER_APP_PATH:-/Applications/$APP_FILENAME}"
 LEGACY_ROOT="$HOME/Applications"
