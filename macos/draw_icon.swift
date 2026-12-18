@@ -1,6 +1,6 @@
 import AppKit
 
-// Selected artwork: blue-gray #263B56, mint #64CBA0; three stops, Terra Max.
+// Selected artwork: blue-gray #263B56, mint #64CBA0; three stops, Astra Max.
 func c(_ value:UInt32,_ alpha:CGFloat=1)->NSColor {
     NSColor(srgbRed:CGFloat((value>>16)&255)/255,green:CGFloat((value>>8)&255)/255,
         blue:CGFloat(value&255)/255,alpha:alpha)
@@ -29,7 +29,7 @@ struct Palette {
     let thumbBorder:UInt32
 }
 func title(_ x:CGFloat,_ y:CGFloat,_ size:CGFloat,_ palette:Palette) {
-    let text=NSMutableAttributedString(string:"Terra",attributes:[.font:NSFont.systemFont(ofSize:size,weight:.medium),.foregroundColor:c(palette.primary)])
+    let text=NSMutableAttributedString(string:"Astra",attributes:[.font:NSFont.systemFont(ofSize:size,weight:.medium),.foregroundColor:c(palette.primary)])
     text.append(NSAttributedString(string:" Max",attributes:[.font:NSFont.systemFont(ofSize:size,weight:.regular),.foregroundColor:c(palette.secondary)]))
     let width=text.size().width
     text.draw(at:NSPoint(x:x-width/2,y:y))
