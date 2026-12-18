@@ -1,10 +1,10 @@
-# Codex Slider
+# <img src="docs/images/app-icon.png" width="64" align="absmiddle" alt=""> Codex Slider
 
 [![CI](https://github.com/jiediking/codex-slider/actions/workflows/ci.yml/badge.svg)](https://github.com/jiediking/codex-slider/actions/workflows/ci.yml)
 
 Customize Codex’s **Default** slider on macOS. Set a model and reasoning level for each of 3–7 stops. Drag once to switch both.
 
-[Install or update](#install-or-update) · [15-second demo (MP4)](docs/media/demo.mp4)
+[Install or update](#install-or-update) · [15s demo (MP4)](docs/media/demo.mp4)
 
 ![The five stops in order are GPT-6.2 Sol at High and Max, then GPT-6.3 Astra at Medium, High and Ultra.](docs/images/demo.gif)
 
@@ -33,7 +33,7 @@ The app is locally signed and unnotarized. If macOS blocks a download you trust,
 **Slider quits automatically once it verifies your presets in Codex. Codex stays open.**
 
 <details>
-<summary>View the preset editor</summary>
+<summary>See how the five demo presets are configured</summary>
 
 <img src="docs/images/preset-editor.png" width="460" alt="Five saved presets in Codex Slider. The fourth stop selects GPT-6.3 Astra at High reasoning.">
 
