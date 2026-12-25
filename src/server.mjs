@@ -85,6 +85,7 @@ export async function createServer(controller, {port = 0, onClose = () => {}, op
       if (url.pathname === '/api/refresh') json(200, await controller.refresh({forceCompatibility:true}));
       else if (url.pathname === '/api/compatibility/check') json(200, await controller.checkCompatibility());
       else if (url.pathname === '/api/save') json(200, controller.save(body));
+      else if (url.pathname === '/api/profiles') json(200, controller.changeProfile(body));
       else if (url.pathname === '/api/launch') json(200, await controller.launch(body));
       else if (url.pathname === '/api/verification/check') json(200, await controller.verifySlider());
       else if (url.pathname === '/api/open-codex') {

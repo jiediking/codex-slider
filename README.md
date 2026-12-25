@@ -32,6 +32,17 @@ The app is locally signed and unnotarized. If macOS blocks a download you trust,
 
 **Slider quits automatically once it verifies your presets in Codex. Codex stays open.**
 
+### Profiles
+
+Slider opens with your last selection. A fresh install starts with one **Default** profile. When upgrading, your existing stops become **Default** in their original order.
+
+- **New** starts with three available presets. Each profile holds 3–7 stops.
+- **Save** updates only the selected profile. Launch or reopen Codex through Slider to apply it.
+- Choose another **Profile** to switch. If you have edits, you can save them, discard them or cancel the switch.
+- Use **•••** to rename or delete the selected profile. Deleting returns you to the most recently used remaining profile. You can keep 1–6 profiles, including **Default**. At six, delete one to make room.
+
+The first write upgrades `~/Library/Application Support/Codex Slider/settings.json` to the multi-profile format. Back up this file before upgrading if you plan to return to an older version.
+
 <details>
 <summary>See how the five demo presets are configured</summary>
 
