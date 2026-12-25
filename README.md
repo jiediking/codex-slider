@@ -2,23 +2,25 @@
 
 [![CI](https://github.com/jiediking/codex-slider/actions/workflows/ci.yml/badge.svg)](https://github.com/jiediking/codex-slider/actions/workflows/ci.yml)
 
-Customize Codex’s **Default** slider on macOS. Set a model and reasoning level for each of 3–7 stops. Drag once to switch both.
+Switch the model and reasoning level together by dragging Codex’s **Default** slider on macOS. Save up to **6 profiles**, each with **3–7 stops**. Codex Slider opens with the profile you used last.
 
-[Install or update](#install-or-update) · [15s demo (MP4)](docs/media/demo.mp4)
+[Install or update](#install-or-update) · [Manage profiles](#profiles) · [Watch the 23-second demo (MP4)](docs/media/demo.mp4)
 
-![The five stops in order are GPT-6.2 Sol at High and Max, then GPT-6.3 Astra at Medium, High and Ultra.](docs/images/demo.gif)
+[![Create a three-stop Quick tasks profile, add a fourth stop, save, then switch back to Default and use its five stops in Codex.](docs/images/demo.gif)](docs/media/demo.mp4)
+
+The demo uses example profiles and a screenshot of Codex. Available models and reasoning levels depend on your account.
 
 ## Install or update
 
 **Requires** Apple silicon, macOS 15+, Codex desktop with ChatGPT sign-in, and [arm64 Node.js](https://nodejs.org/en/download) 22.x (22.22.3 or later), 24.x, or 26.x.
 
-Quit **Codex Slider** if it’s open. Run this in Terminal.
+**Upgrading from 0.6.x?** Your existing stops keep their order in a profile called **Default**. If you might downgrade, back up `~/Library/Application Support/Codex Slider/settings.json` first. Older versions can’t read the new format once Slider writes it.
+
+Quit **Codex Slider** if it’s open. Codex can stay open during installation. Run this in Terminal.
 
 ```sh
 /bin/bash -o pipefail -c '/usr/bin/curl -fsSL https://raw.githubusercontent.com/jiediking/codex-slider/main/install.sh | /bin/bash'
 ```
-
-Codex can stay open during installation. Updates keep your presets.
 
 [Download 0.7.0](https://github.com/jiediking/codex-slider/releases/tag/v0.7.0) · [DMG](https://github.com/jiediking/codex-slider/releases/download/v0.7.0/Codex-Slider-0.7.0-macOS-arm64.dmg) · [Checksums](https://github.com/jiediking/codex-slider/releases/download/v0.7.0/SHA256SUMS.txt)
 
@@ -26,27 +28,28 @@ The app is locally signed and unnotarized. If macOS blocks a download you trust,
 
 ## How to use
 
-1. **Set your stops.** Open **Codex Slider** from Applications. Choose distinct presets and drag to reorder them. You can use the same model at different reasoning levels.
-2. **Launch from Slider.** Click **Save & launch Codex** or **Launch Codex**. If Codex is open, use the reopen button. When prompted, save your work, quit Codex with ⌘Q, then continue in Slider.
+1. **Set your stops.** Open **Codex Slider** from Applications. Choose a profile, then pick a model and reasoning level for each stop. Each pair must be unique. Drag the rows to reorder them.
+2. **Apply the profile.** Click **Launch Codex** or **Save & launch Codex**. If Codex is already open, choose **Reopen to apply** or **Save & reopen Codex**. When prompted, save your work, quit Codex with ⌘Q, then continue in Slider. On first use, review [local debugging](#local-debugging) before enabling it.
 3. **Drag to switch.** In Codex, switch to **Default** if needed. Open **Default model** in the message box and drag the slider.
 
 **Slider quits automatically once it verifies your presets in Codex. Codex stays open.**
 
 ### Profiles
 
-Slider opens with your last selection. A fresh install starts with one **Default** profile. When upgrading, your existing stops become **Default** in their original order.
+A fresh install starts with one **Default** profile. You can keep a short slider for quick tasks and a longer one for code reviews. **Save** keeps your edits in Slider. To change the slider in Codex, launch or reopen Codex through Slider.
 
-- **New** starts with three available presets. Each profile holds 3–7 stops.
-- **Save** updates only the selected profile. Launch or reopen Codex through Slider to apply it.
-- Choose another **Profile** to switch. If you have edits, you can save them, discard them or cancel the switch.
-- Use **•••** to rename or delete the selected profile. Deleting returns you to the most recently used remaining profile. You can keep 1–6 profiles, including **Default**. At six, delete one to make room.
-
-The first write upgrades `~/Library/Application Support/Codex Slider/settings.json` to the multi-profile format. Back up this file before upgrading if you plan to return to an older version.
+| Task | In Codex Slider |
+| --- | --- |
+| Create | Click **New**, name the profile and choose **Create profile**. Each new profile starts with three default stops from your available models. |
+| Edit | Change the selected profile’s stops, then click **Save**. Other profiles stay unchanged. |
+| Switch | Choose a name under **Profile**. If you have unsaved edits, save them, discard them or cancel the switch. |
+| Rename or delete | Open **•••**. Deleting a profile selects the most recently used remaining one. You must keep at least one profile. |
+| Make room | At six profiles, **New** is disabled. Delete a profile you no longer need to create another. |
 
 <details>
 <summary>See how the five demo presets are configured</summary>
 
-<img src="docs/images/preset-editor.png" width="460" alt="Five saved presets in Codex Slider. The fourth stop selects GPT-6.3 Astra at High reasoning.">
+<img src="docs/images/preset-editor.png" width="520" alt="The Default profile in Codex Slider 0.7.0. The five stops are GPT-6.2 Sol at High and Max, then GPT-6.3 Astra at Medium, High and Ultra.">
 
 </details>
 
