@@ -58,13 +58,15 @@ export function normalizeCatalog(raw, kind = 'app-server') {
 
 export function makeDefaults(catalog) {
   const ordered = [...(catalog?.models ?? [])].sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
-  const pairs = ordered.map(model => ({model: model.id, reasoning_effort: model.defaultEffort}));
+  const pairs = [];
   for (const model of ordered) {
-    for (const effort of model.efforts) {
-      if (effort.id !== model.defaultEffort) pairs.push({model: model.id, reasoning_effort: effort.id});
+    const supported = model.efforts.map(effort => effort.id);
+    for (const effort of new Set(['medium', 'high', 'max', 'xhigh', model.defaultEffort, ...supported])) {
+      if (supported.includes(effort)) pairs.push({model: model.id, reasoning_effort: effort});
+      if (pairs.length === 3) return pairs;
     }
   }
-  return pairs.slice(0, 4);
+  return pairs;
 }
 
 export function presetErrors(presets, catalog) {
@@ -145,11 +147,54 @@ function nearestParent(directory) {
   return parent;
 }
 
+const PROFILE_LIMIT = 6;
+
+function profileName(value, profiles) {
+  const name = text(value, 48);
+  if (!name || /[\x00-\x1f]/.test(name)) throw new SliderError('PROFILE_NAME', 'Enter a name with 1–48 characters.');
+  if (profiles.some(profile => profile.name.toLowerCase() === name.toLowerCase())) {
+    throw new SliderError('PROFILE_NAME', 'A profile with this name already exists.');
+  }
+  return name;
+}
+
+// Check the file structure independently of today's model list. Unavailable
+// models must remain editable, including in profiles that aren't selected.
+function readProfiles(saved) {
+  const legacy = saved?.schemaVersion === 1;
+  const rows = legacy ? [{id:'default', name:'Default', presets:saved.presets}] : saved?.profiles;
+  const recent = legacy ? ['default'] : saved?.recent;
+  if ((!legacy && saved?.schemaVersion !== 2) || !Array.isArray(rows) || !rows.length || rows.length > PROFILE_LIMIT) {
+    throw new Error('Invalid profile list.');
+  }
+  const profiles = [];
+  const ids = new Set();
+  for (const row of rows) {
+    const id = text(row.id);
+    if (!id || ids.has(id) || !Array.isArray(row.presets) || !row.presets.length || row.presets.length > 7) {
+      throw new Error('Invalid profile.');
+    }
+    ids.add(id);
+    const presets = row.presets.map(preset => {
+      const model = text(preset?.model);
+      const reasoning_effort = text(preset?.reasoning_effort, 80);
+      if (!model || !reasoning_effort) throw new Error('Invalid preset.');
+      return {model, reasoning_effort};
+    });
+    profiles.push({id, name:profileName(row.name, profiles), presets});
+  }
+  if (!Array.isArray(recent) || !recent.length || new Set(recent).size !== recent.length || recent.some(id => !ids.has(id))) {
+    throw new Error('Invalid profile history.');
+  }
+  return {profiles, recent};
+}
+
 export class Store {
   constructor(directory) {
     this.directory = validateDataDirectory(directory);
     this.file = path.join(this.directory, 'settings.json');
-    this.presets = [];
+    this.profiles = [{id:'default', name:'Default', presets:[]}];
+    this.recent = ['default'];
     this.catalog = null;
     this.saved = false;
     this.consent = false;
@@ -159,8 +204,9 @@ export class Store {
       this.diskHash = digest(this.file);
       if (this.diskHash !== null) {
         const saved = readJSON(this.file);
-        if (saved?.schemaVersion !== 1 || !Array.isArray(saved.presets)) throw new Error('Invalid format.');
-        this.presets = saved.presets.map(preset => ({model: text(preset?.model) ?? '', reasoning_effort: text(preset?.reasoning_effort, 80) ?? ''}));
+        const {profiles, recent} = readProfiles(saved);
+        this.profiles = profiles;
+        this.recent = recent;
         this.saved = true;
         this.consent = saved.localDebugConsent === true;
       }
@@ -169,14 +215,22 @@ export class Store {
     }
   }
 
+  get presets() {
+    return this.profiles.find(profile => profile.id === this.recent[0]).presets;
+  }
+
+  get fallbackProfileId() {
+    return this.recent[1] ?? this.profiles.find(profile => profile.id !== this.recent[0])?.id ?? null;
+  }
+
   get revision() {
-    return crypto.createHash('sha256').update(JSON.stringify({presets: this.presets, consent: this.consent,
+    return crypto.createHash('sha256').update(JSON.stringify({profiles:this.profiles, recent:this.recent, consent: this.consent,
       catalog: this.catalog, diskHash: this.diskHash})).digest('hex');
   }
 
   setCatalog(catalog) {
     this.catalog = catalog;
-    if (!this.saved && this.presets.length === 0) this.presets = makeDefaults(catalog);
+    if (!this.saved) this.profiles[0].presets = makeDefaults(catalog);
   }
 
   assertRevision(revision) {
@@ -190,10 +244,41 @@ export class Store {
   }
 
   save(presets, revision, consent = this.consent) {
+    this.changeProfile({action:'save', presets, revision}, consent);
+  }
+
+  changeProfile({action, name, id, presets, revision}, consent = this.consent) {
     this.assertRevision(revision);
-    const cleaned = validatePresets(presets, this.catalog);
-    atomicJSON(this.file, {schemaVersion: 1, presets: cleaned, localDebugConsent: consent === true});
-    this.presets = cleaned;
+    const active = this.recent[0];
+    let profiles = this.profiles.map(profile => ({...profile}));
+    const current = profiles.find(profile => profile.id === active);
+    let recent = this.recent;
+    // Stage both the optional save and the switch before writing either one.
+    if (action === 'save' || presets !== undefined) {
+      if (!['save','select','create'].includes(action)) throw new SliderError('PROFILE_ACTION', 'Unexpected presets.');
+      current.presets = validatePresets(presets, this.catalog);
+    }
+    if (action === 'create' || action === 'select') {
+      if (action === 'create') {
+        if (profiles.length >= PROFILE_LIMIT) throw new SliderError('PROFILE_LIMIT', 'You can keep up to 6 profiles.');
+        id = crypto.randomUUID();
+        profiles.push({id, name:profileName(name, profiles), presets:validatePresets(makeDefaults(this.catalog), this.catalog)});
+      } else if (!profiles.some(profile => profile.id === id)) {
+        throw new SliderError('PROFILE_MISSING', 'Choose an existing profile.');
+      }
+      recent = [id, ...recent.filter(value => value !== id)];
+    } else if (action === 'rename') {
+      current.name = profileName(name, profiles.filter(profile => profile !== current));
+    } else if (action === 'delete') {
+      if (profiles.length === 1) throw new SliderError('LAST_PROFILE', 'Keep at least one profile.');
+      profiles = profiles.filter(profile => profile.id !== active);
+      recent = this.recent.length > 1 ? this.recent.slice(1) : [this.fallbackProfileId];
+    } else if (action !== 'save') {
+      throw new SliderError('PROFILE_ACTION', 'Unknown profile action.');
+    }
+    atomicJSON(this.file, {schemaVersion:2, profiles, recent, localDebugConsent:consent === true});
+    this.profiles = profiles;
+    this.recent = recent;
     this.consent = consent === true;
     this.saved = true;
     this.diskHash = digest(this.file);
@@ -201,6 +286,8 @@ export class Store {
 
   snapshot() {
     return {presets: this.presets, catalog: this.catalog, saved: this.saved, consent: this.consent,
+      profiles:this.profiles.map(({id, name}) => ({id, name})), profileLimit:PROFILE_LIMIT,
+      activeProfileId:this.recent[0], fallbackProfileId:this.fallbackProfileId, defaultPresets:makeDefaults(this.catalog),
       revision: this.revision, storageError: this.storageError,
       validationErrors: this.catalog ? presetErrors(this.presets, this.catalog) : []};
   }

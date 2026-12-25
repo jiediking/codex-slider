@@ -61,9 +61,15 @@ body { margin: 0; background: light-dark(#f6f6f5, #171817); }
   #app .cs-slider-title > span { color: var(--cs-muted); font-size: 12px; }
   #app .cs-slider-title strong { font-size: 13px; font-weight: 500; }
   #app .cs-range {
-    width: 100%; margin: 7px 0 6px; accent-color: var(--cs-action); height: 20px;
+    display: block; margin: 7px auto 6px; height: 20px;
+    width: calc(100% - 100% / var(--stop-count, 3) + 16px);
   }
-  #app .cs-stops { display: flex; gap: 4px; margin: 0 -8px; }
+  /* Each end of the thumb's travel sits over the center of the end label. */
+  #app .cs-range[max="3"] { --stop-count: 4; }
+  #app .cs-range[max="4"] { --stop-count: 5; }
+  #app .cs-range[max="5"] { --stop-count: 6; }
+  #app .cs-range[max="6"] { --stop-count: 7; }
+  #app .cs-stops { display: flex; }
   #app .cs-stop {
     flex: 1; min-width: 0; background: transparent; border: 0; border-radius: 7px;
     padding: 5px 2px; display: flex; flex-direction: column; gap: 1px; align-items: center; color: var(--cs-muted);
@@ -112,8 +118,8 @@ body { margin: 0; background: light-dark(#f6f6f5, #171817); }
     display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
     padding: 17px 22px; border-top: 1px solid var(--cs-line);
   }
-  #app .cs-save-state { font-size: 12px; color: var(--cs-muted); display: flex; align-items: center; gap: 6px; }
-  #app .cs-save-state svg { width: 14px; height: 14px; }
+  #app .cs-save-state { font-size: 12px; color: var(--cs-muted); flex: 1 1 200px; }
+  #app .cs-save-state strong { display: block; color: var(--cs-ink); font-weight: 500; }
   #app .cs-primary {
     background: var(--cs-action); color: var(--cs-action-ink); border: 1px solid transparent;
     padding: 10px 15px; border-radius: 9px; display: inline-flex; align-items: center;
@@ -202,7 +208,12 @@ body { margin: 0; background: light-dark(#f6f6f5, #171817); }
 #app .cs-test { color: var(--cs-warning-ink); font-size: 12px; }
 #app .cs-error-text { color: var(--cs-error); }
 #app .cs-stop-name, #app .cs-stop-effort { overflow-wrap: anywhere; }
-#app .cs-row-error { border-color: var(--cs-error); }
+#app .cs-row.cs-row-error {
+  border-color: var(--cs-error);
+  background: color-mix(in srgb, var(--cs-error) 5%, var(--cs-surface));
+}
+#app .cs-reason { grid-column: 2 / -1; color: var(--cs-error); font-size: 12px; }
+#app .cs-stop.cs-conflict { color: var(--cs-error); text-decoration: underline dotted; text-underline-offset: 3px; }
 #app .cs-close { margin-left: 8px; }
 #app .cs-link { color: var(--cs-ink); font-size: 12px; }
 #app .cs-progress-label { margin: 20px 0; display: flex; gap: 8px; align-items: center; color: var(--cs-muted); }
@@ -220,6 +231,60 @@ html.cs-desktop #app .cs-chrome, html.cs-desktop #app .cs-footer { flex-shrink: 
 html.cs-desktop #app .cs-content, html.cs-desktop #app .cs-centered { min-height: 0; overflow: auto; }
 html.cs-desktop #app .cs-window > .cs-content:has(.cs-alert) { flex: 0 0 auto; max-height: 120px; padding-bottom: 0; }
 html.cs-desktop #app .cs-close { display: none; }
-html.cs-desktop #app .cs-range { -webkit-appearance: none; appearance: none; background: transparent; }
-html.cs-desktop #app .cs-range::-webkit-slider-runnable-track { height: 2px; background: var(--cs-line); }
-html.cs-desktop #app .cs-range::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -7px; border-radius: 50%; background: var(--cs-action); }
+#app .cs-range { -webkit-appearance: none; appearance: none; background: transparent; }
+#app .cs-range::-webkit-slider-runnable-track { height: 2px; background: var(--cs-line); }
+#app .cs-range::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -7px; border-radius: 50%; background: var(--cs-action); }
+#app .cs-range::-moz-range-track { height: 2px; background: var(--cs-line); }
+#app .cs-range::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--cs-action); }
+
+#app .cs-profiles {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  gap: 7px; align-items: center; margin-top: 16px; font-size: 13px;
+}
+#app .cs-picker, #app .cs-more { position: relative; min-width: 0; }
+#app #profile { font-weight: 500; background-color: var(--cs-subtle); }
+#app .cs-picker.is-dirty::before {
+  content: ""; background: var(--cs-warning-ink); border-radius: 50%; pointer-events: none;
+  position: absolute; left: 10px; top: calc(50% - 3px); width: 6px; height: 6px;
+}
+#app .is-dirty #profile { padding-left: 22px; }
+#app .cs-profiles .cs-secondary, #app .cs-profiles summary, #app #profile {
+  height: 35px; min-height: 35px; padding: 0 10px; font-size: 13px;
+  border: 1px solid var(--cs-line); border-radius: 8px; text-overflow: ellipsis;
+}
+#app .cs-profiles summary { cursor: pointer; list-style: none; line-height: 33px; }
+#app .cs-profiles summary::-webkit-details-marker { display: none; }
+#app .cs-menu {
+  position: absolute; top: calc(100% + 5px); right: 0; z-index: 2;
+  background: var(--cs-surface); box-shadow: 0 6px 24px var(--cs-shadow);
+  padding: 5px; border: 1px solid var(--cs-line); border-radius: 10px; width: 174px;
+}
+#app .cs-menu button { display: block; text-align: left; width: 100%; background: transparent; border: 0; border-radius: 6px; padding: 7px 10px; }
+#app .cs-menu svg { stroke: currentColor; fill: none; stroke-linecap: round; stroke-linejoin: round; margin-right: 8px; vertical-align: middle; }
+#app .cs-menu .cs-subnote { display: block; padding: 3px 10px; }
+#app .cs-menu button:hover:not(:disabled), #app .cs-profiles :is(button, summary):hover:not(:disabled) { background: var(--cs-subtle); }
+#app #profile-status { overflow-wrap: anywhere; }
+#app .cs-profiles:has(.is-dirty) + #profile-status { color: var(--cs-warning-ink); }
+#app #profile-limit { margin-top: 8px; padding: 9px 11px; display: block; }
+#app #profile-limit strong { margin-right: 5px; }
+#app .cs-dialog {
+  color: var(--cs-ink); background: var(--cs-surface); overflow-wrap: anywhere;
+  width: min(440px, 94vw); padding: 21px; border: 1px solid var(--cs-line); border-radius: 14px;
+  box-shadow: 0 14px 40px var(--cs-shadow); font-size: 13px;
+}
+#app .cs-dialog::backdrop { background: light-dark(#14201438, #0007); }
+#app .cs-dialog h2 { font-size: 18px; }
+#app .cs-dialog p { margin: 7px 0 15px; color: var(--cs-muted); }
+#app .cs-dialog input { display: block; margin-top: 5px; padding: 8px; font-size: 14px; }
+#app .cs-dialog .cs-actions { justify-content: flex-end; gap: 7px; }
+#app .cs-dialog button { min-height: 36px; padding: 0 10px; }
+#app .cs-dialog .cs-danger { background: var(--cs-error); color: light-dark(white, #251010); }
+#app .cs-content:has(.cs-profiles) { padding-block: 18px 13px; --cs-row-space: 6px; }
+#app .cs-content > .cs-validation:empty { display: none; }
+#app .cs-content > .cs-slider-box { margin: 14px 0; padding-block: 12px; }
+#app .cs-content > .cs-compatibility { margin-top: 12px; padding: 6px 10px; }
+#app .cs-compatibility .cs-compatibility-button { min-height: 32px; padding-block: 6px; }
+@media (max-width: 440px) {
+  #app .cs-profiles { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+  #app .cs-profiles label { grid-column: 1 / -1; }
+}

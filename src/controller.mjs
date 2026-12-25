@@ -106,9 +106,13 @@ export class Controller {
   }
 
   save({presets, revision}) {
+    return this.changeProfile({action:'save', presets, revision});
+  }
+
+  changeProfile(body) {
     if (this.busy) throw new SliderError('BUSY', 'Please wait for the current operation to finish.', 409);
     if (this.account !== 'ready') throw new SliderError('MODELS_NOT_READY', 'Refresh your models before saving.', 409);
-    this.store.save(presets, revision);
+    this.store.changeProfile(body);
     return this.snapshot();
   }
 

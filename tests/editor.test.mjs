@@ -1,10 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
 import vm from 'node:vm';
 import {randomUUID, webcrypto} from 'node:crypto';
 import {setImmediate} from 'node:timers/promises';
-import {normalizeCatalog, presetErrors} from '../src/core.mjs';
+import {normalizeCatalog, presetErrors, Store} from '../src/core.mjs';
 import {nativePresetAction} from '../src/native_hook.mjs';
 
 // Exercise the shipped editor's actual change/click handlers without a browser,
@@ -27,7 +29,8 @@ async function editor({desktop = false, respond} = {}) {
   const hostMessages = [];
   let timerId = 0;
   const root = {innerHTML: '', addEventListener: (name, fn) => handlers.set(name, fn)};
-  const server = {presets, catalog, saved: true, consent: true, revision: 'synthetic-revision', account: 'ready',
+  const server = {presets, catalog, profiles:[{id:'default',name:'Default'}], activeProfileId:'default',
+    profileLimit:6, defaultPresets:presets, saved: true, consent: true, revision: 'synthetic-revision', account: 'ready',
     app: {found: true, compatible: true, running: false}, busy: false};
   const context = {
     document: {getElementById: () => root, querySelector: () => ({content: 'a'.repeat(64)}),
@@ -66,7 +69,10 @@ async function editor({desktop = false, respond} = {}) {
     assert(select, 'Reasoning selector should exist');
     return select[1].match(/<option value="([^"]+)" selected>/)?.[1];
   };
-  const launch = () => handlers.get('click')({target: {closest: () => ({dataset: {action: 'launch'}, disabled: false})}, detail: 0});
+  const click = action => handlers.get('click')({target: {closest: () => ({dataset: {action}, disabled: false})}, detail: 0});
+  const launch = () => click('launch');
+  const select = value => handlers.get('change')({target:{dataset:{control:'profile'}, value}});
+  const name = value => handlers.get('input')({target:{dataset:{control:'profile-name'}, value}});
   const tick = async () => {
     const next = [...timers].sort((a,b) => a[1].delay - b[1].delay)[0];
     assert(next, 'An editor timer should be scheduled');
@@ -74,7 +80,7 @@ async function editor({desktop = false, respond} = {}) {
     await next[1].fn();
     return next[1].delay;
   };
-  return {root, requests, change, selectedEffort, launch, tick, hostMessages,
+  return {root, requests, change, selectedEffort, launch, tick, hostMessages, click, select, name,
     requestClose: () => context.window.codexSliderDesktop.requestClose()};
 }
 
@@ -283,4 +289,114 @@ test('a close request during launch does not prevent the verified editor from cl
   assert(!ui.root.innerHTML.includes('Please wait for the current operation to finish before closing.'));
   await ui.tick();
   assert.deepEqual(ui.hostMessages,['ready','closed']);
+});
+
+async function profilesEditor(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slider-editor-'));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  const store = new Store(dir);
+  store.setCatalog(catalog);
+  const ui = await editor({respond(route, body, server) {
+    if (route === '/api/profiles') store.changeProfile(body);
+    else if (route === '/api/save') store.save(body.presets, body.revision);
+    else assert.ok(['/api/state','/api/compatibility/check'].includes(route));
+    return {...server,...store.snapshot()};
+  }});
+  const create = async name => {
+    await ui.click('profile-new');
+    ui.name(name);
+    await ui.click('profile-submit');
+  };
+  return {...ui, store, create};
+}
+
+test('profile toolbar protects the draft through rename, cancellation, creation and switching', async t => {
+  const ui = await profilesEditor(t);
+  const html = () => ui.root.innerHTML;
+  assert.match(html(), /data-action="profile-delete"[^>]*disabled/);
+  assert.doesNotMatch(html(), /Unsaved changes/);
+  const original = ui.store.presets;
+  await ui.click('add');
+  await ui.click('profile-rename');
+  ui.name('Docs <&>');
+  await ui.click('profile-submit');
+  assert.match(html(), /Unsaved changes to “Docs &lt;&amp;&gt;”/);
+  assert.deepEqual(ui.store.presets, original);
+  await ui.create('docs <&>');
+  assert.match(html(), /already exists/);
+  ui.name('Test');
+  await ui.click('profile-submit');
+  assert.match(html(), /Discard &amp; create/);
+  await ui.click('profile-cancel');
+  assert.match(html(), /4 presets/);
+  await ui.create('Test');
+  await ui.click('profile-submit');
+  assert.deepEqual(ui.store.presets, original);
+  const second = ui.store.snapshot().activeProfileId;
+  await ui.select('default');
+  assert.equal(ui.store.presets.length, 4);
+  await ui.click('add');
+  await ui.select(second);
+  assert.match(html(), /Save &amp; switch/);
+  await ui.click('profile-cancel');
+  assert.equal(ui.store.snapshot().activeProfileId, 'default');
+  await ui.select(second);
+  await ui.click('profile-discard');
+  assert.match(html(), /Discarded edits/);
+  assert.equal(ui.store.snapshot().activeProfileId, second);
+  await ui.select('default');
+  assert.equal(ui.store.presets.length, 4);
+  await ui.click('add');
+  await ui.click('profile-save');
+  assert.equal(ui.store.presets.length, 5);
+  assert.equal(ui.requests.at(-1).route, '/api/save');
+  assert.ok(!ui.requests.some(request => request.route === '/api/launch'));
+});
+
+test('at six only New is blocked, deleting restores the previous profile and enables New', async t => {
+  const ui = await profilesEditor(t);
+  for (let i = 1; i <= 5; i++) await ui.create('Work ' + i);
+  assert.match(ui.root.innerHTML, /6 of 6 profiles/);
+  assert.match(ui.root.innerHTML, /data-action="profile-new" disabled/);
+  await ui.click('add');
+  assert.match(ui.root.innerHTML, /data-action="profile-save">/);
+  await ui.click('profile-delete');
+  assert.match(ui.root.innerHTML, /and its unsaved changes.*switch to “Work 4”/);
+  await ui.click('profile-submit');
+  assert.match(ui.root.innerHTML, /Switched to “Work 4”/);
+  assert.match(ui.root.innerHTML, /data-action="profile-new">/);
+  assert.doesNotMatch(ui.root.innerHTML, /6 of 6 profiles/);
+});
+
+test('duplicate rows are identified and a rejected switch keeps the draft on its original profile', async t => {
+  const ui = await profilesEditor(t);
+  await ui.create('Second');
+  ui.change(0, 'effort', 'xhigh');
+  assert.equal(ui.root.innerHTML.match(/class="cs-reason"/g).length, 2);
+  await ui.select('default');
+  assert.match(ui.root.innerHTML, /data-action="profile-submit" disabled/);
+  await ui.click('profile-cancel');
+  ui.change(0, 'effort', 'high');
+  await ui.click('add');
+  await ui.select('default');
+  fs.writeFileSync(ui.store.file, '{}');
+  await ui.click('profile-submit');
+  assert.match(ui.root.innerHTML, /changed outside/);
+  await ui.click('profile-cancel');
+  assert.match(ui.root.innerHTML, /Unsaved changes to “Second”/);
+  assert.match(ui.root.innerHTML, /4 presets/);
+});
+
+test('a selection in another window cannot move this draft into the other profile', async t => {
+  const ui = await profilesEditor(t);
+  await ui.create('Local');
+  await ui.click('add');
+  ui.store.changeProfile({action:'select', id:'default', revision:ui.store.revision});
+  await ui.tick();
+  assert.match(ui.root.innerHTML, /changed in another window/);
+  await ui.click('check-compatibility');
+  assert.match(ui.root.innerHTML, /Unsaved changes to “Local”/);
+  await ui.click('profile-save');
+  assert.equal(ui.store.presets.length, 3);
+  assert.match(ui.root.innerHTML, /changed in another window/);
 });
